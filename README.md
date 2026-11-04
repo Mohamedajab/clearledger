@@ -4,13 +4,13 @@ A Java and React application for account transfers and double-entry journals.
 Transfers, balances, journals and outgoing events commit in one PostgreSQL transaction.
 The publisher sends events after commit and keeps unacknowledged work for retry.
 
-[Live browser demo](https://clearledger-demo.backstop.workers.dev) · [Run locally](#run-the-entire-platform) · [Evaluation and CV notes](docs/verification.md)
+[Browser demo](https://clearledger-demo.backstop.workers.dev) · [Run locally](#run-locally) · [Test results](docs/verification.md)
 
 The public demo uses browser-local sample data and resets on reload. The Java API,
 PostgreSQL and Kafka run in the authenticated Compose workflow below.
 See [demo setup and verified checks](docs/hosting-demo.md).
 
-## What makes it technically interesting
+## Payment behaviour
 
 - **Money is stored in minor units** (`long`/`BIGINT`), avoiding floating-point errors.
 - **Double-entry invariants exist twice:** in the Java aggregate and in a PostgreSQL trigger that checks postings before the journal changes to POSTED.
@@ -19,8 +19,8 @@ See [demo setup and verified checks](docs/hosting-demo.md).
 - **Payment, balance projection, journal and outbox event commit atomically** in one database transaction.
 - **Kafka publishing is at-least-once.** The outbox worker marks events only after broker acknowledgement, so consumers must deduplicate by event ID.
 - **Verified tenant identity:** issuer, expiry, API audience and `tenant_id` are validated. Tenant headers cannot select another organisation, and pending-event counts are tenant-scoped.
-- **Working React workflows:** real payment creation, stable retry keys, record search, journal CSV export, loading/error/empty states and read-only controls.
-- **Architecture rules are executable.** ArchUnit stops domain packages from depending on HTTP adapters.
+- The React interface supports payments, record search and journal CSV export, with loading, error, empty and read-only states.
+- ArchUnit checks that domain packages do not depend on HTTP adapters.
 
 ## Stack
 
@@ -51,9 +51,9 @@ flowchart LR
   Grafana[Grafana] --> Prom
 ```
 
-The repository is a modular monolith by design. The ledger and payment consistency boundary stays inside one transaction while package boundaries preserve a future extraction path. See [the detailed architecture](docs/architecture.md) and [ADR-001](docs/adr/001-ledger-consistency.md).
+The API and publisher run in one application. Payment and journal updates share a database transaction. See [architecture](docs/architecture.md) and the [ledger consistency decision](docs/adr/001-ledger-consistency.md).
 
-## Run the entire platform
+## Run locally
 
 Prerequisite: Docker Desktop with Compose.
 
@@ -81,9 +81,9 @@ docker compose --profile tools up --build
 
 Compose includes a local Keycloak realm and uses the authenticated API in every profile. At http://localhost:3000, sign in as **operator** or **reader** with the local-only password `Local-demo-only-2026!`. The `other-tenant` account demonstrates an empty organisation without Northstar access. See [authentication](docs/authentication.md) for PKCE, token refresh, tenant claims and production configuration.
 
-### Frontend-only portfolio demo
+### Browser-only demo
 
-The UI has an explicit in-memory adapter—never a silent fallback—to make the portfolio experience available without infrastructure:
+To run the UI with sample data and no backend:
 
 ```bash
 cd apps/control-plane
@@ -132,8 +132,8 @@ Submitting the identical request with the same key is safe, including simultaneo
 cd services/ledger-api
 ./mvnw verify
 
-# Frontend: static analysis + strict TypeScript + production bundle
-cd apps/control-plane
+# Frontend: from services/ledger-api, return to the frontend directory
+cd ../../apps/control-plane
 npm ci
 npm run lint
 npm test
@@ -158,19 +158,10 @@ docs/adr/                    Architecture decisions and trade-offs
 compose.yml                  Complete local platform
 ```
 
-## Interview discussion prompts
-
-- Why use a modular monolith instead of independent ledger and payment services?
-- Why is an outbox safer than writing to PostgreSQL and Kafka independently?
-- Where does exactly-once stop, and why must consumers remain idempotent?
-- Why combine pessimistic locks with an optimistic version column?
-- How would a reconciliation job prove projections match the journal?
-- How are issuer, audience, permissions and tenant identity validated independently?
-
-## Deliberate next steps
+## Limitations
 
 The outbox currently uses one polling publisher and marks an event FAILED after ten failed attempts. Multi-publisher row claims and failed-event replay are not implemented.
 
-This repository keeps the core complete and the roadmap honest. Production evolution would add a consumer-side inbox, automated journal-to-projection reconciliation, OIDC realm provisioning, rate limiting, and Kubernetes/Helm deployment. These are documented boundaries, not features claimed by the UI.
+Consumer deduplication, automatic journal-to-balance reconciliation and rate limiting are not implemented. The seeded accounts and identity-provider configuration are local development fixtures.
 
-MIT licensed. See [the threat model](docs/threat-model.md) before using the design beyond a portfolio or learning environment.
+MIT licensed. See the [threat model](docs/threat-model.md) for security boundaries and remaining work.
