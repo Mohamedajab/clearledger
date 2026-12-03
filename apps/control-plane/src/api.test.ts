@@ -5,6 +5,19 @@ import { DemoClient, HttpClient } from "./api";
 import { expireSession } from "./auth";
 
 beforeEach(() => vi.unstubAllGlobals());
+it("replays the same demo payment when request fields arrive in a different order", async () => {
+  const client = new DemoClient();
+  const accounts = await client.accounts();
+  const input = { merchantReference: "ORDERED", sourceAccountId: accounts[0].id, destinationAccountId: accounts[1].id, amountMinor: 100, currency: "GBP", description: "Test" };
+  const first = await client.createPayment(input, "reordered-key");
+  const balances = await client.accounts();
+  const payments = await client.payments();
+  const reordered = { description: input.description, currency: input.currency, amountMinor: input.amountMinor, destinationAccountId: input.destinationAccountId, sourceAccountId: input.sourceAccountId, merchantReference: input.merchantReference };
+
+  expect(await client.createPayment(reordered, "reordered-key")).toEqual(first);
+  expect(await client.accounts()).toEqual(balances);
+  expect(await client.payments()).toEqual(payments);
+});
 it("preserves total funds and replays an unchanged demo transfer exactly once", async () => {
   const client = new DemoClient();
   const accounts = await client.accounts();
