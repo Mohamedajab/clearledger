@@ -59,7 +59,8 @@ export class DemoClient implements ClearLedgerClient {
   async createPayment(input: CreatePayment, idempotencyKey: string) {
     const previous = this.replays.get(idempotencyKey);
     if (previous) {
-      if (JSON.stringify(previous.input) !== JSON.stringify(input)) throw new Error("Idempotency key already used for another payment.");
+      const fields = Object.keys(previous.input) as (keyof CreatePayment)[];
+      if (fields.some(field => previous.input[field] !== input[field])) throw new Error("Idempotency key already used for another payment.");
       return structuredClone(previous.payment);
     }
     const source = this.balances.find(account => account.id === input.sourceAccountId);
